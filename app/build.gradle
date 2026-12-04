@@ -4,7 +4,11 @@ plugins {
 
 android {
     namespace 'bot.paradox.downloader'
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId 'bot.paradox.downloader.app'
