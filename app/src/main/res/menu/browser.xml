@@ -16,10 +16,6 @@
         android:title="Reload"
         app:showAsAction="never" />
     <item
-        android:id="@+id/action_ubo_settings"
-        android:title="uBlock Origin settings"
-        app:showAsAction="never" />
-    <item
         android:id="@+id/action_external"
         android:title="Open in another browser"
         app:showAsAction="never" />

@@ -4,18 +4,14 @@ plugins {
 
 android {
     namespace 'bot.paradox.downloader'
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
+    compileSdk 35
 
     defaultConfig {
         applicationId 'bot.paradox.downloader.app'
         minSdk 26
         targetSdk 35
         versionCode 15
-        versionName '4.7.0'
+        versionName '4.6.3'
     }
 
     // Release signing comes from environment variables set by CI.
@@ -83,19 +79,6 @@ android {
         includeInBundle false
     }
 
-    // uBlock Origin is unpacked into the assets at build time (see fetchUblock below).
-    sourceSets {
-        main {
-            assets.srcDirs += [layout.buildDirectory.dir('generated/ublock-assets').get().asFile]
-        }
-    }
-
-    androidResources {
-        // The default pattern drops folders that start with "_", which would lose
-        // uBlock Origin's _locales folder and break the extension.
-        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
-    }
-
     lint {
         abortOnError false
         checkReleaseBuilds false
@@ -109,78 +92,9 @@ dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
     implementation 'org.jsoup:jsoup:1.21.1'
-    // Firefox's engine for the built-in browser, so the real uBlock Origin can run in it.
-    implementation 'org.mozilla.geckoview:geckoview:+'
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.0'
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
 }
 
-
-// ---- uBlock Origin ------------------------------------------------------------------------
-// Downloads the newest uBlock Origin for Firefox at build time and unpacks it into
-// assets/ublock/, where GeckoView loads it as a built-in extension. uBlock Origin then
-// keeps its own filter lists up to date from its usual servers.
-def uboOut = layout.buildDirectory.dir('generated/ublock-assets').get().asFile
-
-byte[] uboGet(String address) {
-    String url = address
-    for (int hop = 0; hop < 8; hop++) {
-        def c = (HttpURLConnection) new URL(url).openConnection()
-        c.instanceFollowRedirects = false
-        c.connectTimeout = 30000
-        c.readTimeout = 60000
-        c.setRequestProperty('User-Agent', 'DownloaderUltra-build')
-        c.setRequestProperty('Accept', '*/*')
-        int code = c.responseCode
-        if (code in [301, 302, 303, 307, 308]) {
-            url = new URL(new URL(url), c.getHeaderField('Location')).toString()
-            c.disconnect()
-            continue
-        }
-        if (code != 200) throw new GradleException("HTTP " + code + " for " + url)
-        return c.inputStream.bytes
-    }
-    throw new GradleException('Too many redirects for ' + address)
-}
-
-tasks.register('fetchUblock') {
-    outputs.dir uboOut
-    outputs.upToDateWhen { new File(uboOut, 'ublock/manifest.json').exists() }
-    doLast {
-        def dest = new File(uboOut, 'ublock')
-        project.delete(dest)
-        byte[] xpi = null
-        String source = null
-        try {
-            source = 'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi'
-            xpi = uboGet(source)
-        } catch (Exception e) {
-            logger.warn('addons.mozilla.org failed (' + e.message + '), trying GitHub releases')
-            def rel = new groovy.json.JsonSlurper().parse(uboGet('https://api.github.com/repos/gorhill/uBlock/releases/latest'))
-            def asset = rel.assets.find { it.name ==~ /.*firefox\.signed\.xpi/ } ?: rel.assets.find { it.name ==~ /.*firefox.*\.xpi/ }
-            if (asset == null) throw new GradleException('No Firefox build of uBlock Origin in ' + rel.tag_name)
-            source = asset.browser_download_url
-            xpi = uboGet(source)
-        }
-        def tmp = new File(temporaryDir, 'ublock.xpi')
-        tmp.bytes = xpi
-        project.copy {
-            from project.zipTree(tmp)
-            into dest
-        }
-        def manifest = new groovy.json.JsonSlurper().parse(new File(dest, 'manifest.json'))
-        println "uBlock Origin ${manifest.version} from ${source}"
-    }
-}
-preBuild.dependsOn 'fetchUblock'
-
-// Prints which GeckoView release the build picked up.
-tasks.register('geckoVersion') {
-    doLast {
-        configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts
-                .findAll { it.moduleVersion.id.group == 'org.mozilla.geckoview' }
-                .each { println "GeckoView ${it.moduleVersion.id.version}" }
-    }
-}
-preBuild.dependsOn 'geckoVersion'

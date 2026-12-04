@@ -34,9 +34,3 @@
 -keep class org.apache.commons.io.** { *; }
 -dontwarn org.apache.commons.**
 -dontwarn kotlin.**
-
-# GeckoView (Firefox engine): its Java side is called from native code by name.
--keep class org.mozilla.gecko.** { *; }
--keep class org.mozilla.geckoview.** { *; }
--dontwarn org.mozilla.gecko.**
--dontwarn org.mozilla.geckoview.**
