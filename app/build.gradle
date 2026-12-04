@@ -147,17 +147,17 @@ tasks.register('fetchUblock') {
         def dest = new File(uboOut, 'ublock')
         project.delete(dest)
         byte[] xpi = null
-        String from = null
+        String source = null
         try {
-            from = 'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi'
-            xpi = uboGet(from)
+            source = 'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi'
+            xpi = uboGet(source)
         } catch (Exception e) {
             logger.warn('addons.mozilla.org failed (' + e.message + '), trying GitHub releases')
             def rel = new groovy.json.JsonSlurper().parse(uboGet('https://api.github.com/repos/gorhill/uBlock/releases/latest'))
             def asset = rel.assets.find { it.name ==~ /.*firefox\.signed\.xpi/ } ?: rel.assets.find { it.name ==~ /.*firefox.*\.xpi/ }
             if (asset == null) throw new GradleException('No Firefox build of uBlock Origin in ' + rel.tag_name)
-            from = asset.browser_download_url
-            xpi = uboGet(from)
+            source = asset.browser_download_url
+            xpi = uboGet(source)
         }
         def tmp = new File(temporaryDir, 'ublock.xpi')
         tmp.bytes = xpi
@@ -166,7 +166,7 @@ tasks.register('fetchUblock') {
             into dest
         }
         def manifest = new groovy.json.JsonSlurper().parse(new File(dest, 'manifest.json'))
-        println "uBlock Origin ${manifest.version} from ${from}"
+        println "uBlock Origin ${manifest.version} from ${source}"
     }
 }
 preBuild.dependsOn 'fetchUblock'
