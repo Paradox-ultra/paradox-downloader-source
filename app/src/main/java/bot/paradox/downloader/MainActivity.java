@@ -343,6 +343,16 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
                 return;
             }
         }
+        // A download handed over by a browser (Firefox's "External download manager"):
+        // the file's address arrives with its type, so save it straight away.
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && isHandedOffFile(i)) {
+            String url = i.getDataString();
+            Option o = new Option(url, android.webkit.URLUtil.guessFileName(url, null, i.getType()));
+            DownloadService.add(this, o, url);
+            showTab(1);
+            toast("Download started");
+            return;
+        }
         String text = null;
         if (Intent.ACTION_SEND.equals(i.getAction())) text = i.getStringExtra(Intent.EXTRA_TEXT);
         else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) text = i.getDataString();
@@ -353,6 +363,16 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
             input.setSelection(url.length());
             start();
         }
+    }
+
+    /** A file (not a web page) given to us by a browser's download hand-off. */
+    private static boolean isHandedOffFile(Intent i) {
+        String scheme = i.getData().getScheme();
+        String type = i.getType();
+        if (type == null || scheme == null) return false;
+        if (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")) return false;
+        type = type.toLowerCase(java.util.Locale.ROOT);
+        return !type.startsWith("text/html") && !type.startsWith("application/xhtml");
     }
 
     private static String firstLink(String text) {

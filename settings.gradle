@@ -11,6 +11,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url 'https://jitpack.io' }
+        // GeckoView (Firefox's engine) for the built-in browser
+        maven { url 'https://maven.mozilla.org/maven2/' }
     }
 }
 rootProject.name = 'ParadoxDownloader'
