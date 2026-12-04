@@ -106,7 +106,7 @@ dependencies {
     implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
     implementation 'org.jsoup:jsoup:1.21.1'
     // Firefox's engine for the built-in browser, so the real uBlock Origin can run in it.
-    implementation 'org.mozilla.geckoview:geckoview:162.+'
+    implementation 'org.mozilla.geckoview:geckoview:+'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.0'
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
@@ -170,3 +170,13 @@ tasks.register('fetchUblock') {
     }
 }
 preBuild.dependsOn 'fetchUblock'
+
+// Prints which GeckoView release the build picked up.
+tasks.register('geckoVersion') {
+    doLast {
+        configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts
+                .findAll { it.moduleVersion.id.group == 'org.mozilla.geckoview' }
+                .each { println "GeckoView ${it.moduleVersion.id.version}" }
+    }
+}
+preBuild.dependsOn 'geckoVersion'
