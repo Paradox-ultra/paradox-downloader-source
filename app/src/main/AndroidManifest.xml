@@ -53,6 +53,24 @@
             </intent-filter>
         </activity>
 
+        <!-- Downloads handed over by Firefox's "external download manager" start without opening a screen. -->
+        <activity
+            android:name=".ExternalDownloadActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".CrashActivity"
             android:exported="false"

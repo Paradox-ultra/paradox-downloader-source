@@ -47,6 +47,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -60,7 +61,8 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
 
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private JobStore store;
-    private JobAdapter adapter;
+    private JobAdapter adapter, latestAdapter;
+    private View latestBox;
     private TextInputLayout inputLayout;
     private TextInputEditText input;
     private RecyclerView list;
@@ -165,6 +167,14 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         adapter = new JobAdapter(this);
         list.setAdapter(adapter);
         list.setItemAnimator(new SmoothAnimator());
+
+        // Home shows only the newest download; everything older lives on the Downloads tab.
+        latestBox = findViewById(R.id.latest_box);
+        RecyclerView latest = findViewById(R.id.latest);
+        latest.setLayoutManager(new LinearLayoutManager(this));
+        latestAdapter = new JobAdapter(this);
+        latest.setAdapter(latestAdapter);
+        latest.setItemAnimator(new SmoothAnimator());
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(RecyclerView rv, int dx, int dy) {
@@ -267,6 +277,9 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
 
     private void render() {
         List<Job> all = store.snapshot();
+        List<Job> newest = all.isEmpty() ? Collections.<Job>emptyList() : Collections.singletonList(all.get(0));
+        latestAdapter.submitList(newest);
+        latestBox.setVisibility(newest.isEmpty() ? View.GONE : View.VISIBLE);
         List<Job> shown = new ArrayList<>();
         int active = 0, done = 0, running = 0;
         long speed = 0;
@@ -327,7 +340,14 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
     private void receive(Intent i) {
         if (i == null) return;
         if (ACTION_SHOW_JOB.equals(i.getAction())) {
-            showJobId = i.getStringExtra("id");
+            String id = i.getStringExtra("id");
+            List<Job> all = store.snapshot();
+            // The newest download and its progress are on Home; an older one is found in the list.
+            if (id != null && !all.isEmpty() && id.equals(all.get(0).id)) {
+                showTab(0);
+                return;
+            }
+            showJobId = id;
             showTab(1);
             if (filter != FILTER_ALL) ((ChipGroup) findViewById(R.id.filters)).check(R.id.chip_all);
             render();
@@ -509,7 +529,7 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         }
         for (int i = 0; i < specs.size(); i++) DownloadService.addMedia(this, specs.get(i), source, names.get(i));
         input.setText("");
-        showTab(1); // show the new download where it lives
+        showTab(0); // the new download shows under the button
         if (filter == FILTER_DONE) ((ChipGroup) findViewById(R.id.filters)).check(R.id.chip_all);
         list.scrollToPosition(0);
         String what = specs.size() == 1 ? names.get(0) : specs.size() + " items";
@@ -573,7 +593,7 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         }
         DownloadService.add(this, o, source);
         input.setText("");
-        showTab(1); // show the new download where it lives
+        showTab(0); // the new download shows under the button
         if (filter == FILTER_DONE) ((ChipGroup) findViewById(R.id.filters)).check(R.id.chip_all);
         list.scrollToPosition(0);
         String name = o.name != null ? o.name : o.label;

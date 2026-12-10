@@ -39,6 +39,7 @@ import org.json.JSONObject;
 public final class DownloadService extends Service {
     static final String CH_ACTIVE = "active";
     static final String CH_DONE = "finished";
+    static final String CH_START = "started";
     private static final int FG_ID = 7;
     private static final String A_ADD = "add", A_PAUSE = "pause", A_RESUME = "resume", A_CANCEL = "cancel",
             A_PAUSE_ALL = "pause_all", A_KICK = "kick";
@@ -485,6 +486,27 @@ public final class DownloadService extends Service {
         active.setShowBadge(false);
         nm.createNotificationChannel(active);
         nm.createNotificationChannel(new NotificationChannel(CH_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT));
+        // Pops up for a moment when another app hands over a download; tapping it opens the progress.
+        nm.createNotificationChannel(new NotificationChannel(CH_START, "Download started", NotificationManager.IMPORTANCE_HIGH));
+    }
+
+    /** Tells the user a download handed over by another app has started. Tapping it opens the progress. */
+    static void announce(Context c, String jobId, String name) {
+        createChannels(c);
+        Intent open = new Intent(c, MainActivity.class).setAction(MainActivity.ACTION_SHOW_JOB).putExtra("id", jobId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, noticeId(jobId), open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(c, CH_START)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Download started")
+                .setContentText(name)
+                .setAutoCancel(true)
+                .setTimeoutAfter(20000)
+                .setContentIntent(pi)
+                .build();
+        // Same id as the "Download complete" notice, so that one replaces this when the file is saved.
+        c.getSystemService(NotificationManager.class).notify(noticeId(jobId), n);
     }
 
     private boolean goForeground() {
@@ -565,8 +587,9 @@ public final class DownloadService extends Service {
     }
 
     private PendingIntent appIntent(String jobId) {
-        Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (jobId != null) i.setAction(MainActivity.ACTION_SHOW_JOB).putExtra("id", jobId);
+        Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .setAction(MainActivity.ACTION_SHOW_JOB);
+        if (jobId != null) i.putExtra("id", jobId);
         return PendingIntent.getActivity(this, jobId == null ? 0 : noticeId(jobId), i,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
