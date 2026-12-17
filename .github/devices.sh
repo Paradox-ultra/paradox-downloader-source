@@ -51,6 +51,7 @@ adb root; sleep 5; adb wait-for-device
 # A stand-in for Tailscale: one interface and address for the phone, another for the computer.
 sh_ "ip link add tun9 type dummy 2>&1 || ip tuntap add dev tun9 mode tun 2>&1; ip addr add 100.100.1.1/32 dev tun9; ip link set tun9 up; ip link add pc0 type dummy; ip addr add 100.100.1.2/32 dev pc0; ip link set pc0 up; ip addr show tun9"
 
+sh_ "wm size 1080x2340; wm density 420"; sleep 3
 T=/data/local/tmp/pc
 KEY=ABCD-EFGH-JKMN-PQRS
 head -c 30000000 /dev/urandom > big.bin
@@ -81,7 +82,7 @@ step "add the computer"
 tap exact Devices; sleep 2; shot devices-empty; check "Devices tab"
 tap exact "Add device"; tap id first; adb shell input text 100.100.1.2; tap exact Add; sleep 3
 shot add-other-key; expect "different key"
-tap id second; adb shell input text $KEY; shot add-filled; tap exact Add; sleep 5
+adb shell input text $KEY # the key field has the focus now; shot add-filled; tap exact Add; sleep 5
 shot devices-list; check "add device"; expect "Online"
 
 step "browse and download"

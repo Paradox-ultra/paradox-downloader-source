@@ -128,6 +128,13 @@ final class Devices {
         return "The device";
     }
 
+    /** The typed key is the problem, or one is needed. */
+    static final class KeyException extends IOException {
+        KeyException(String m) {
+            super(m);
+        }
+    }
+
     /**
      * Adds a device by address. A key typed along with it replaces this phone's key once it is
      * proven to be right. Runs on a background thread.
@@ -137,7 +144,7 @@ final class Devices {
         boolean typedKey = typed != null && !typed.trim().isEmpty();
         if (typedKey) {
             key = Link.normKey(typed);
-            if (key == null) throw new IOException("That isn't a device key. It has 16 letters and numbers.");
+            if (key == null) throw new KeyException("That isn't a device key. It has 16 letters and numbers.");
         }
         String ip = Link.resolve(address);
         if (ip.equals(Link.ownAddress())) throw new IOException("That's this phone's own address");
@@ -145,7 +152,7 @@ final class Devices {
         try {
             p = Link.ping(ip, key, 10000);
         } catch (Link.OtherKeyException e) {
-            throw new IOException(typedKey ? "That key doesn't match the one on " + e.name
+            throw new KeyException(typedKey ? "That key doesn't match the one on " + e.name
                     : e.name + " uses a different key. Enter the key shown on it.");
         }
         if (!key.equals(Link.key)) key(c, key);

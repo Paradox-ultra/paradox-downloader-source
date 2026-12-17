@@ -311,24 +311,29 @@ final class DevicesPane {
         yes.setOnClickListener(x -> {
             yes.setEnabled(false);
             box.setError(null);
+            keyBox.setError(null);
             String ad = String.valueOf(addr.getText()), ke = String.valueOf(k.getText());
             run(() -> {
                 String error = null;
+                boolean keyed = false;
                 Link.Peer p = null;
                 try {
                     p = Devices.add(a.getApplicationContext(), ad, ke);
                 } catch (IOException e) {
                     error = e.getMessage();
+                    keyed = e instanceof Devices.KeyException;
                 } catch (RuntimeException e) {
                     error = "That address doesn't work";
                 }
                 String err = error;
+                boolean keyProblem = keyed;
                 Link.Peer added = p;
                 a.runOnUiThread(() -> {
                     if (a.isDestroyed() || !d.isShowing()) return;
                     yes.setEnabled(true);
                     if (err != null) {
-                        box.setError(err);
+                        (keyProblem ? keyBox : box).setError(err);
+                        (keyProblem ? k : addr).requestFocus();
                         return;
                     }
                     d.dismiss();
