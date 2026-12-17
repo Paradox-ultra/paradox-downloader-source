@@ -48,8 +48,8 @@ expect() { for _ in 1 2 3 4 5 6; do visible contains "$1" && return 0; sleep 3; 
 sh_() { adb shell "$@" | tr -d '\r'; }
 
 adb root; sleep 5; adb wait-for-device
-# A stand-in for Tailscale: a tunnel interface with two tailnet addresses, one for each side.
-sh_ "ip link add tun9 type dummy 2>&1 || ip tuntap add dev tun9 mode tun 2>&1; ip addr add 100.100.1.1/32 dev tun9; ip addr add 100.100.1.2/32 dev tun9; ip link set tun9 up; ip addr show tun9"
+# A stand-in for Tailscale: one interface and address for the phone, another for the computer.
+sh_ "ip link add tun9 type dummy 2>&1 || ip tuntap add dev tun9 mode tun 2>&1; ip addr add 100.100.1.1/32 dev tun9; ip link set tun9 up; ip link add pc0 type dummy; ip addr add 100.100.1.2/32 dev pc0; ip link set pc0 up; ip addr show tun9"
 
 T=/data/local/tmp/pc
 KEY=ABCD-EFGH-JKMN-PQRS
