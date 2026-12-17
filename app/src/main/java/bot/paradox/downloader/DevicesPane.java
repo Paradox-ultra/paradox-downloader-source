@@ -18,9 +18,12 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.widget.NestedScrollView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
@@ -291,7 +294,7 @@ final class DevicesPane {
     // ---- adding, name and key --------------------------------------------------------------
 
     private void addDevice(String address, String key) {
-        View v = LayoutInflater.from(a).inflate(R.layout.dialog_device, null);
+        NestedScrollView v = (NestedScrollView) LayoutInflater.from(a).inflate(R.layout.sheet_device, null);
         TextInputLayout box = v.findViewById(R.id.first_box), keyBox = v.findViewById(R.id.second_box);
         TextInputEditText addr = v.findViewById(R.id.first), k = v.findViewById(R.id.second);
         box.setHint("Tailscale address or name");
@@ -299,14 +302,15 @@ final class DevicesPane {
         keyBox.setHelperText("Leave empty if it already uses this phone's key");
         addr.setText(address);
         k.setText(key);
-        AlertDialog d = new MaterialAlertDialogBuilder(a)
-                .setTitle("Add device")
-                .setView(v)
-                .setPositiveButton("Add", null)
-                .setNegativeButton("Cancel", null)
-                .show();
-        aboveKeyboard(d);
-        View yes = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        BottomSheetDialog d = new BottomSheetDialog(a);
+        d.setContentView(v);
+        d.getBehavior().setSkipCollapsed(true);
+        d.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        if (d.getWindow() != null) {
+            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        d.show();
+        View yes = v.findViewById(R.id.add);
         k.setOnEditorActionListener((x, id, ev) -> yes.performClick());
         yes.setOnClickListener(x -> {
             yes.setEnabled(false);
@@ -334,6 +338,7 @@ final class DevicesPane {
                     if (err != null) {
                         (keyProblem ? keyBox : box).setError(err);
                         (keyProblem ? k : addr).requestFocus();
+                        if (keyProblem) v.post(() -> v.smoothScrollTo(0, v.getChildAt(0).getHeight()));
                         return;
                     }
                     d.dismiss();
@@ -344,28 +349,19 @@ final class DevicesPane {
         });
     }
 
-    /** Shrinks the dialog instead of letting the keyboard cover its buttons. */
-    private static void aboveKeyboard(AlertDialog d) {
-        if (d.getWindow() != null) {
-            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
-    }
-
     private interface Typed {
         /** Returns an error to show, or null when done. */
         String done(String text);
     }
 
     private void ask(String heading, String hint, String value, Typed cb) {
-        View v = LayoutInflater.from(a).inflate(R.layout.dialog_device, null);
+        View v = LayoutInflater.from(a).inflate(R.layout.dialog_text, null);
         TextInputLayout box = v.findViewById(R.id.first_box);
         TextInputEditText in = v.findViewById(R.id.first);
-        v.findViewById(R.id.second_box).setVisibility(View.GONE);
         box.setHint(hint);
         in.setText(value);
         AlertDialog d = new MaterialAlertDialogBuilder(a).setTitle(heading).setView(v)
                 .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show();
-        aboveKeyboard(d);
         View yes = d.getButton(AlertDialog.BUTTON_POSITIVE);
         in.setOnEditorActionListener((x, id, ev) -> yes.performClick());
         yes.setOnClickListener(x -> {
