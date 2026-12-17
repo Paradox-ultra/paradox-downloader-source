@@ -39,8 +39,11 @@ tap() { # tap <mode> <text>
 visible() { find_xy "$1" "$2" | grep -q .; }
 step() { echo "=== $1"; }
 
+# Small copies of the screenshots in the log, for reading a run without downloading its files.
+trap 'for f in shots/*.png; do echo "SHOT $(basename "$f" .png)"; convert "$f" -resize 300x -colors 32 png8:- | base64 -w 180 | sed "s/^/S:/"; done' EXIT
+
 # fails the run with a message
-die() { echo "::error::$1"; shot failed; adb logcat -d | grep -iE "paradox|AndroidRuntime" | tail -60; exit 1; }
+die() { echo "::error::$1"; shot failed; echo "on screen:"; grep -oE '(text|content-desc)="[^"]+"' u.xml | sort -u; adb logcat -d | grep -E "bot.paradox|FATAL|System.err" | tail -25; exit 1; }
 expect() { for _ in 1 2 3 4 5 6; do visible contains "$1" && return 0; sleep 3; done; die "not on screen: $1"; }
 sh_() { adb shell "$@" | tr -d '\r'; }
 
@@ -72,6 +75,7 @@ adb shell dumpsys deviceidle whitelist +$PKG >/dev/null
 adb logcat -c
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 12; check "launch"
+tap exact Later # the WhatsApp channel invite on a first start
 
 step "add the computer"
 tap exact Devices; sleep 2; shot devices-empty; check "Devices tab"
