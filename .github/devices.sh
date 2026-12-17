@@ -82,7 +82,7 @@ step "add the computer"
 tap exact Devices; sleep 2; shot devices-empty; check "Devices tab"
 tap exact "Add device"; tap id first; adb shell input text 100.100.1.2; tap exact Add; sleep 3
 shot add-other-key; expect "different key"
-adb shell input text $KEY # the key field has the focus now; shot add-filled; tap exact Add; sleep 5
+adb shell input text $KEY; shot add-filled; tap exact Add; sleep 5
 shot devices-list; check "add device"; expect "Online"
 
 step "browse and download"
