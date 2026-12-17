@@ -188,7 +188,7 @@ final class DevicesPane {
         if (peers.isEmpty()) {
             TextView t = new TextView(a);
             t.setTextAppearance(R.style.TextAppearance_Ultra_BodyLarge);
-            t.setPadding(a.dp(24), a.dp(12), a.dp(24), a.dp(8));
+            t.setPadding(a.dp(20), a.dp(12), a.dp(20), a.dp(8));
             t.setText("No devices yet. Run Downloader Ultra on the other device, then add it here with its "
                     + "Tailscale address and device key.");
             rows.addView(t);
@@ -224,6 +224,7 @@ final class DevicesPane {
         ((ImageView) v.findViewById(R.id.setting_icon)).setImageResource(icon);
         ((TextView) v.findViewById(R.id.setting_title)).setText(t);
         ((TextView) v.findViewById(R.id.setting_detail)).setText(detail);
+        v.setPadding(a.dp(20), v.getPaddingTop(), a.dp(20), v.getPaddingBottom()); // in line with the title
         v.setOnClickListener(click);
         into.addView(v);
         return v;
@@ -304,7 +305,9 @@ final class DevicesPane {
                 .setPositiveButton("Add", null)
                 .setNegativeButton("Cancel", null)
                 .show();
+        aboveKeyboard(d);
         View yes = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        k.setOnEditorActionListener((x, id, ev) -> yes.performClick());
         yes.setOnClickListener(x -> {
             yes.setEnabled(false);
             box.setError(null);
@@ -336,6 +339,13 @@ final class DevicesPane {
         });
     }
 
+    /** Shrinks the dialog instead of letting the keyboard cover its buttons. */
+    private static void aboveKeyboard(AlertDialog d) {
+        if (d.getWindow() != null) {
+            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+    }
+
     private interface Typed {
         /** Returns an error to show, or null when done. */
         String done(String text);
@@ -350,7 +360,10 @@ final class DevicesPane {
         in.setText(value);
         AlertDialog d = new MaterialAlertDialogBuilder(a).setTitle(heading).setView(v)
                 .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x -> {
+        aboveKeyboard(d);
+        View yes = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        in.setOnEditorActionListener((x, id, ev) -> yes.performClick());
+        yes.setOnClickListener(x -> {
             String e = cb.done(String.valueOf(in.getText()));
             if (e == null) d.dismiss();
             else box.setError(e);
