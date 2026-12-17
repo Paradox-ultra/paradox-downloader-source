@@ -129,6 +129,49 @@ jobs:
             echo "- $name: $url" >> "$GITHUB_STEP_SUMMARY"
           done
 
+  # The Windows program starts, shows its page and can switch "starts by itself" on and off.
+  windows-test:
+    needs: desktop
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: got
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Get-ChildItem got/*.exe).FullName
+          $env:ULTRA_ADDR = '127.0.0.2'
+          $p = Start-Process $exe -ArgumentList 'run','--quiet' -PassThru
+          Start-Sleep 4
+          $u = 'http://127.0.0.1:47811'
+          $me = Invoke-RestMethod "$u/ui/me"; $me | Select-Object name, ip, autostart, version
+          if ($me.ip -ne '127.0.0.2') { throw 'not sharing' }
+          $h = @{ 'X-Ultra-Page' = '1' }
+          Invoke-RestMethod "$u/ui/autostart" -Method Post -Headers $h -Body '{"On":true}'
+          Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' | Select-Object DownloaderUltra | Format-List
+          if (-not (Invoke-RestMethod "$u/ui/me").autostart) { throw 'autostart not on' }
+          Invoke-RestMethod "$u/ui/autostart" -Method Post -Headers $h -Body '{"On":false}'
+          if ((Invoke-RestMethod "$u/ui/me").autostart) { throw 'autostart not off' }
+          # A second device on the same machine, so drives and Windows paths go through the real protocol.
+          $key = $me.key
+          $env:ULTRA_ADDR = '127.0.0.3'; $env:ULTRA_CONFIG = "$PWD/second"
+          New-Item -ItemType Directory 'share dir' | Out-Null
+          [IO.File]::WriteAllBytes("$PWD/share dir/a file.bin", [byte[]](1..255 * 4000))
+          function du { $q = Start-Process $exe -ArgumentList $args -Wait -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt; Get-Content o.txt, e.txt; if ($q.ExitCode) { throw "failed: $args" } }
+          du add 127.0.0.2 $key
+          du ls 127.0.0.2
+          du ls 127.0.0.2 "`"$PWD\share dir`""
+          du get 127.0.0.2 "`"$PWD\share dir\a file.bin`""
+          if ((Get-FileHash 'a file.bin').Hash -ne (Get-FileHash 'share dir/a file.bin').Hash) { throw 'file differs' }
+          du get 127.0.0.2 "`"$PWD\share dir`""
+          Expand-Archive 'share dir.zip' unz; Get-ChildItem -Recurse unz | Select-Object FullName
+          Invoke-RestMethod "$u/ui/quit" -Method Post -Headers $h -Body '{}'
+          if (-not $p.WaitForExit(5000)) { throw 'did not quit' }
+          'all good'
+
   # Phone <-> computer, both ways, on an emulator with a stand-in Tailscale address.
   devices-test:
     needs: [build, desktop]
