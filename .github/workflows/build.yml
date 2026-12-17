@@ -19,6 +19,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The Windows and Linux program that shares files with the app's Devices tab.
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Test and build
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          go vet ./... && GOOS=windows go vet ./...
+          go test -race ./...
+          ver=$(grep -oP "versionName\s+'\K[^']+" ../app/build.gradle)
+          export CGO_ENABLED=0
+          mkdir -p ../dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$ver" -o "../dist/Downloader_Ultra_v${ver}_Windows.exe" .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$ver" -o "../dist/downloader-ultra_v${ver}_linux-amd64" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/*
+          retention-days: 14
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -101,3 +128,35 @@ jobs:
             echo "TMP_B64 NAME=$name SHA256=$sha URL_B64=$(printf %s "$url" | base64 -w0)"
             echo "- $name: $url" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  # Phone <-> computer, both ways, on an emulator with a stand-in Tailscale address.
+  devices-test:
+    needs: [build, desktop]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: got
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/devices.sh
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: devices-screenshots
+          path: shots/

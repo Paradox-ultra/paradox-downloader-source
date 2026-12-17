@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Downloader Ultra</title>
+<style>
+:root{--bg:#fff;--layer:#f6f6f6;--hover:#f0f0f0;--ink:#141414;--soft:#5c5c5c;--line:#e3e3e3;--bad:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101010;--layer:#1a1a1a;--hover:#222;--ink:#f2f2f2;--soft:#a3a3a3;--line:#2c2c2c;--bad:#f2b8b5;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:22px;letter-spacing:-.01em;margin:0;font-weight:600}
+h2{font-size:15px;font-weight:600;margin:36px 0 10px}
+.top,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1,.grow{flex:1;min-width:0}
+button,input{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:40px;padding:0 14px}
+button{cursor:pointer;font-weight:500}
+button:hover{background:var(--hover)}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.main:hover{opacity:.86}
+button.quiet{border-color:transparent;color:var(--soft);padding:0 10px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input{width:100%}
+.list{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-right:8px}
+.row:first-child{border-top:0}
+.row>.open{flex:1;min-width:0;border:0;border-radius:0;background:none;text-align:left;padding:10px 16px;min-height:60px;display:block}
+.row>.open:hover{background:var(--layer)}
+.row>.open:disabled{cursor:default;background:none}
+.n{display:block;overflow-wrap:anywhere;font-weight:500}
+.s{display:block;color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+.folder .n::after{content:" /";color:var(--soft)}
+.empty{padding:28px 20px;color:var(--soft)}
+.path{color:var(--soft);overflow-wrap:anywhere;font-size:13px;margin:4px 0 14px}
+.me{display:grid;grid-template-columns:auto 1fr auto;gap:4px 18px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 16px}
+.me dt{color:var(--soft)}.me dd{margin:0;overflow-wrap:anywhere}
+.key{font:600 16px ui-monospace,Consolas,monospace;letter-spacing:.04em}
+#note{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;max-width:calc(100vw - 40px)}
+form{display:grid;gap:10px;margin-top:12px}
+form label{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+form input{color:var(--ink);font-size:15px}
+.err{color:var(--bad);margin:0}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);padding:24px;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog h2{margin:0;font-size:18px}
+dialog .bar{justify-content:flex-end;margin-top:6px}
+[hidden]{display:none!important}
+@media(max-width:560px){.me{grid-template-columns:1fr auto}.me dt{grid-column:1/-1;margin-top:6px}}
+</style>
+<main>
+  <section id="home">
+    <div class="top"><h1>Downloader Ultra</h1>
+      <button id="refresh">Refresh</button><button id="add" class="main">Add device</button></div>
+    <h2>My devices</h2>
+    <div id="devices" class="list"><div class="empty">Looking for your devices…</div></div>
+    <h2>This computer</h2>
+    <dl class="me">
+      <dt>Name</dt><dd id="m-name"></dd><button id="rename" class="quiet">Rename</button>
+      <dt>Tailscale</dt><dd id="m-ip"></dd><span></span>
+      <dt>Device key</dt><dd class="key" id="m-key"></dd><button id="copy" class="quiet">Copy</button>
+      <dt>Starts by itself</dt><dd id="m-auto"></dd><button id="auto" class="quiet"></button>
+    </dl>
+    <p class="path" style="margin-top:12px">Every device with this key can read and download the files on this computer. Nothing can be changed or deleted from another device.</p>
+    <div class="bar"><button id="setkey" class="quiet">Use another key</button><button id="quit" class="quiet">Stop sharing and quit</button></div>
+  </section>
+  <section id="files" hidden>
+    <div class="top"><button id="back">Back</button><h1 id="f-title"></h1>
+      <button id="sort">Sort: name</button><button id="zip">Download folder</button></div>
+    <div class="path" id="f-path"></div>
+    <div id="entries" class="list"></div>
+  </section>
+</main>
+<dialog id="dlg"><h2 id="d-title"></h2><form id="d-form" method="dialog"></form></dialog>
+<div id="note" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let noteTimer;
+function note(t){$('note').textContent=t;$('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('note').hidden=true,4000)}
+async function call(u,body){
+  let r;
+  try{r=await fetch(u,body?{method:'POST',headers:{'X-Ultra-Page':'1','Content-Type':'application/json'},body:JSON.stringify(body)}:{})}
+  catch{throw new Error('Downloader Ultra has stopped. Start it again.')}
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'Something went wrong');return j}
+function size(b){if(b<1024)return b+' B';const u=['KB','MB','GB','TB'];let i=-1;do{b/=1024;i++}while(b>=1024&&i<3);return b.toFixed(b>=100?0:1)+' '+u[i]}
+const when=m=>new Date(m).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+const OS={windows:'Windows',linux:'Linux',mac:'Mac',android:'Android'};
+
+async function me(){const m=await call('/ui/me');$('m-name').textContent=m.name;$('m-key').textContent=m.key;
+  $('m-ip').textContent=m.ip||'Not connected. Open Tailscale and sign in.';
+  $('m-auto').textContent=m.autostart?'Yes':'No';$('auto').textContent=m.autostart?'Turn off':'Turn on';$('auto').onclick=()=>act('/ui/autostart',{on:!m.autostart})}
+async function act(u,b){try{await call(u,b);await me()}catch(e){note(e.message)}}
+async function devices(){
+  $('refresh').disabled=true;
+  try{const d=(await call('/ui/devices')).devices||[];const box=$('devices');box.replaceChildren();
+    if(!d.length)box.append(el('div','empty','No devices yet. Add your phone or another computer with its Tailscale address and device key.'));
+    d.sort((a,b)=>b.online-a.online||a.name.localeCompare(b.name));
+    for(const p of d){const r=el('div','row');const o=el('button','open');o.disabled=!p.online;
+      o.append(el('span','n',p.name),el('span','s',[OS[p.os]||p.os,p.ip,p.online?'Online':p.otherKey?'Uses a different key':'Offline'].join(' · ')));
+      o.onclick=()=>enter(p);
+      const f=el('button','quiet','Remove');f.setAttribute('aria-label','Remove '+p.name);f.onclick=async()=>{try{await call('/ui/forget',{id:p.id});devices()}catch(e){note(e.message)}};
+      r.append(o,f);box.append(r)}
+  }catch(e){$('devices').replaceChildren(el('div','empty',e.message))}
+  $('refresh').disabled=false}
+
+let dev,stack=[],shown=[],sort='name',turn=0;
+function enter(p){dev=p;stack=[];$('home').hidden=true;$('files').hidden=false;load()}
+async function load(){
+  const t=++turn,cur=stack.at(-1),box=$('entries');
+  $('f-title').textContent=cur?cur.n:dev.name;$('f-path').textContent=cur?dev.name+' · '+cur.p:'Choose a place to look in';
+  $('zip').hidden=$('sort').hidden=!cur;shown=[];box.replaceChildren(el('div','empty','Loading…'));
+  try{
+    if(!cur){const r=await call('/ui/roots?id='+dev.id);if(t!==turn)return;shown=r.places.map(x=>({n:x.name,p:x.path,d:true,place:true}))}
+    else{const r=await call('/ui/list?id='+dev.id+'&path='+encodeURIComponent(cur.p));if(t!==turn)return;shown=r.entries||[]}
+    draw()}catch(e){if(t===turn)box.replaceChildren(el('div','empty',e.message))}}
+function draw(){
+  const box=$('entries');box.replaceChildren();if(!shown.length){box.append(el('div','empty','This folder is empty.'));return}
+  const dot=e=>e.n.startsWith('.')?1:0;
+  const by={name:(a,b)=>dot(a)-dot(b)||a.n.localeCompare(b.n,undefined,{numeric:true}),newest:(a,b)=>b.m-a.m,largest:(a,b)=>b.s-a.s}[sort];
+  const l=shown[0].place?shown:[...shown].sort((a,b)=>(b.d?1:0)-(a.d?1:0)||by(a,b));
+  const frag=document.createDocumentFragment();
+  for(const e of l){const r=el('div','row'+(e.d?' folder':''));const o=el('button','open');o.append(el('span','n',e.n),el('span','s',e.place?e.p:e.d?when(e.m):size(e.s)+' · '+when(e.m)));
+    o.onclick=()=>{if(e.d){stack.push(e);load()}else save(e)};r.append(o);
+    if(!e.place&&!e.d){const g=el('button','quiet','Download');g.tabIndex=-1;g.onclick=()=>save(e);r.append(g)}
+    frag.append(r)}
+  box.append(frag)}
+function save(e,zip){const a=el('a');a.href='/ui/get?id='+dev.id+'&path='+encodeURIComponent(e.p)+(zip?'&zip=1':'&m='+e.m);a.download='';document.body.append(a);a.click();a.remove();note('Downloading '+e.n+(zip?'.zip':''))}
+$('back').onclick=()=>{if(stack.length){stack.pop();load()}else{turn++;$('files').hidden=true;$('home').hidden=false;devices()}};
+$('sort').onclick=()=>{sort={name:'newest',newest:'largest',largest:'name'}[sort];$('sort').textContent='Sort: '+sort;draw()};
+$('zip').onclick=()=>save(stack.at(-1),true);
+
+function ask(title,fields,go,run){
+  const f=$('d-form');$('d-title').textContent=title;f.replaceChildren();const inputs={};
+  for(const [k,label,val] of fields){const l=el('label',null,label);const i=el('input');i.value=val||'';i.autocomplete='off';i.spellcheck=false;l.append(i);f.append(l);inputs[k]=i}
+  const err=el('p','err');err.hidden=true;err.setAttribute('role','alert');const b=el('div','bar'),no=el('button',null,'Cancel'),yes=el('button','main',go);no.type='button';no.onclick=()=>$('dlg').close();b.append(no,yes);f.append(err,b);
+  f.onsubmit=async e=>{e.preventDefault();yes.disabled=true;err.hidden=true;
+    try{await run(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));$('dlg').close()}catch(x){err.textContent=x.message;err.hidden=false}yes.disabled=false};
+  $('dlg').showModal()}
+$('add').onclick=()=>ask('Add device',[['addr','Tailscale address or name'],['key','Its device key (leave empty if it already uses this computer’s key)']],'Add',async v=>{await call('/ui/add',v);me();devices()});
+$('rename').onclick=()=>ask('Rename this computer',[['name','Name',$('m-name').textContent]],'Save',async v=>{await call('/ui/name',v);me()});
+$('setkey').onclick=()=>ask('Use another key',[['key','Device key']],'Save',async v=>{await call('/ui/key',v);me();devices()});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('m-key').textContent);note('Key copied')}catch{note('Select the key and copy it')}};
+$('quit').onclick=async()=>{try{await call('/ui/quit',{});document.querySelector('main').replaceChildren(el('h1',null,'Downloader Ultra has stopped'),el('p','path','This computer’s files can’t be reached until you start it again.'))}catch(e){note(e.message)}};
+$('refresh').onclick=devices;
+me().catch(e=>note(e.message));devices();
+setInterval(()=>{if(!document.hidden&&!$('home').hidden)me().catch(()=>{})},10000);
+</script>
+</html>

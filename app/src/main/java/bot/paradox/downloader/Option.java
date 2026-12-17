@@ -9,6 +9,8 @@ final class Option {
     long size = -1;
     String cookie;
     String referer;
+    /** Shown on the download card, e.g. the device a file comes from. */
+    String badge;
     /** False for mirror/server pages that still need resolving when picked. */
     boolean ready = true;
 

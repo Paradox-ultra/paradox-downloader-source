@@ -14,5 +14,6 @@ public final class App extends Application {
         // (no wallpaper colours), so the app looks the same everywhere.
         Prefs.applyNightMode(this);
         DownloadService.createChannels(this);
+        Devices.init(this);
     }
 }

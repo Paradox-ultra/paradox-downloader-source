@@ -55,6 +55,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends AppCompatActivity implements JobStore.Listener, JobAdapter.Actions {
+    static final String ACTION_SHOW_DEVICES = "bot.paradox.downloader.SHOW_DEVICES";
     static final String ACTION_SHOW_JOB = "bot.paradox.downloader.SHOW_JOB";
     private static final Pattern LINK = Pattern.compile("https?://[^\\s\"'<>]+", Pattern.CASE_INSENSITIVE);
     private static final int FILTER_ALL = 0, FILTER_ACTIVE = 1, FILTER_DONE = 2;
@@ -68,9 +69,10 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
     private RecyclerView list;
     private View empty;
     private TextView emptyTitle, emptyBody, stats;
-    private View paneHome, paneDownloads;
+    private View paneHome, paneDownloads, paneDevices;
+    private DevicesPane devices;
     private BottomNavigationView nav;
-    private int tab; // 0 = Home, 1 = Downloads
+    private int tab; // 0 = Home, 1 = Downloads, 2 = Devices
     private ExtendedFloatingActionButton fab;
     private Chip chipAll, chipActive, chipDone;
     private int filter = FILTER_ALL;
@@ -94,6 +96,12 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
                 pendingNames = null;
             });
 
+    private final ActivityResultLauncher<String> readPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) devices.sharingAllowed();
+                else toast("Storage access is needed to share this phone's files");
+            });
+
     @Override
     protected void onCreate(Bundle state) {
         EdgeToEdge.enable(this);
@@ -110,10 +118,13 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
 
         paneHome = findViewById(R.id.pane_home);
         paneDownloads = findViewById(R.id.pane_downloads);
+        paneDevices = findViewById(R.id.pane_devices);
+        devices = new DevicesPane(this, paneDevices);
         nav = findViewById(R.id.nav);
         nav.setItemActiveIndicatorEnabled(false);
         nav.setOnItemSelectedListener(item -> {
-            showPane(item.getItemId() == R.id.nav_downloads ? 1 : 0);
+            int id = item.getItemId();
+            showPane(id == R.id.nav_downloads ? 1 : id == R.id.nav_devices ? 2 : 0);
             return true;
         });
         BadgeDrawable count = nav.getOrCreateBadge(R.id.nav_downloads);
@@ -124,7 +135,8 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (tab == 1) {
+                if (tab == 2 && devices.back()) return;
+                if (tab != 0) {
                     showTab(0);
                 } else {
                     setEnabled(false);
@@ -227,7 +239,7 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
      * overflowed (the 4.6.0 / 4.6.1 crash).
      */
     private void showTab(int t) {
-        int want = t == 1 ? R.id.nav_downloads : R.id.nav_home;
+        int want = t == 1 ? R.id.nav_downloads : t == 2 ? R.id.nav_devices : R.id.nav_home;
         if (nav.getSelectedItemId() != want) nav.setSelectedItemId(want); // the listener shows the pane
         else showPane(t);
     }
@@ -236,6 +248,8 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         tab = t;
         paneHome.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
         paneDownloads.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
+        paneDevices.setVisibility(t == 2 ? View.VISIBLE : View.GONE);
+        if (t == 2) devices.show();
     }
 
     @Override
@@ -244,6 +258,10 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         store.addListener(this);
         render();
         DownloadService.kick(this);
+        // Back from Android's "all files" screen without allowing it: sharing stays off.
+        if (Devices.sharing(this) && !Devices.canReadFiles(this)) Devices.sharing(this, false);
+        ShareService.sync(this);
+        if (tab == 2) devices.show();
         // Keep yt-dlp's site support fresh (at most once a day, in the background).
         Context app = getApplicationContext();
         new Thread(() -> Media.updateYtdlp(app), "ytdlp-update").start();
@@ -258,6 +276,7 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
     @Override
     protected void onDestroy() {
         bg.shutdownNow();
+        if (devices != null) devices.destroy();
         super.onDestroy();
     }
 
@@ -339,6 +358,10 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
 
     private void receive(Intent i) {
         if (i == null) return;
+        if (ACTION_SHOW_DEVICES.equals(i.getAction())) {
+            showTab(2);
+            return;
+        }
         if (ACTION_SHOW_JOB.equals(i.getAction())) {
             String id = i.getStringExtra("id");
             List<Job> all = store.snapshot();
@@ -601,6 +624,23 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         askPermissionsOnce();
     }
 
+    /** Starts a download from one of the person's devices and stays in its folder, ready for the next file. */
+    void enqueueFromDevice(Option o) {
+        if (Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            enqueue(o, null); // asks for storage access first
+            return;
+        }
+        DownloadService.add(this, o, null);
+        Snackbar.make(paneDevices, "Downloading " + o.name, Snackbar.LENGTH_LONG)
+                .setAction("View", v -> showTab(1)).show();
+        askPermissionsOnce();
+    }
+
+    void askReadStorage() {
+        readPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
+    }
+
     private void askPermissionsOnce() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -677,7 +717,7 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
         } else {
             m.getMenu().add(0, 4, 0, "Pause").setIcon(R.drawable.ic_pause);
         }
-        if (j.source != null || j.url != null) m.getMenu().add(0, 5, 0, "Copy link").setIcon(R.drawable.ic_copy);
+        if (!Link.isDeviceUrl(j.url) && (j.source != null || j.url != null)) m.getMenu().add(0, 5, 0, "Copy link").setIcon(R.drawable.ic_copy);
         if (done) {
             m.getMenu().add(0, 6, 0, "Delete file").setIcon(R.drawable.ic_delete);
             m.getMenu().add(0, 7, 0, "Remove from list").setIcon(R.drawable.ic_close);
@@ -780,14 +820,16 @@ public final class MainActivity extends AppCompatActivity implements JobStore.Li
     }
 
     private void showError(Job j) {
-        new MaterialAlertDialogBuilder(this)
+        MaterialAlertDialogBuilder b = new MaterialAlertDialogBuilder(this)
                 .setIcon(R.drawable.ic_error)
                 .setTitle("Download failed")
                 .setMessage((j.name == null ? "" : j.name + "\n\n") + (j.error == null ? "Unknown error" : j.error))
                 .setPositiveButton("Retry", (d, w) -> DownloadService.resume(this, j.id))
-                .setNeutralButton("Open in browser", (d, w) -> BrowserActivity.open(this, j.source != null ? j.source : j.url))
-                .setNegativeButton("Close", null)
-                .show();
+                .setNegativeButton("Close", null);
+        if (!Link.isDeviceUrl(j.url)) {
+            b.setNeutralButton("Open in browser", (d, w) -> BrowserActivity.open(this, j.source != null ? j.source : j.url));
+        }
+        b.show();
     }
 
     // ---- helpers --------------------------------------------------------------------------

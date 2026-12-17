@@ -281,6 +281,14 @@
                 app:elevation="2dp"
                 app:shapeAppearanceOverlay="@style/Shape.Ultra.M" />
         </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+        <!-- ============ DEVICES ============ -->
+        <include
+            android:id="@+id/pane_devices"
+            layout="@layout/pane_devices"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
     </FrameLayout>
 
     <View

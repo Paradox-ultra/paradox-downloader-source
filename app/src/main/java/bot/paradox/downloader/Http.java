@@ -36,16 +36,19 @@ final class Http {
 
     static HttpURLConnection open(String url, String method, String range, String cookie, String referer)
             throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        boolean device = Link.isDeviceUrl(url);
+        HttpURLConnection c = (HttpURLConnection) (device ? new URL(url).openConnection(java.net.Proxy.NO_PROXY)
+                : new URL(url).openConnection());
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setInstanceFollowRedirects(true);
+        c.setInstanceFollowRedirects(!device);
         c.setRequestMethod(method);
         c.setRequestProperty("User-Agent", UA);
         c.setRequestProperty("Accept-Encoding", "identity");
         if (range != null) c.setRequestProperty("Range", range);
         if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
         if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+        if (device) Link.sign(c);
         return c;
     }
 

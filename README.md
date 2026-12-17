@@ -19,6 +19,20 @@ Rebuilt in v4.3 from the v4.2 release after the original source was lost; see
 | `MainActivity`, `JobAdapter` | Main screen and download cards |
 | `BrowserActivity` | Built-in browser fallback with "Scan links" |
 | `UpdateChecker`, `ChannelCard` | Update prompt and WhatsApp channel invite |
+| `Link`, `LinkServer`, `ShareService` | Files between the user's own devices over Tailscale (see below) |
+| `Devices`, `DevicesPane` | The Devices tab: known devices, browsing, sharing switch |
+| `desktop/` | The same for Windows and Linux computers (Go) |
+
+## Files between my devices
+
+Every device runs a small read-only HTTP server on port 47810, bound only to its Tailscale address.
+All devices share one 16-character key. The key is never sent: requests carry an HMAC-SHA256 over the
+method, target address, path and time, and `/v1/ping` proves the key with a nonce. There is no
+endpoint that changes anything. Phones share only their storage; computers share what the user
+running the program can read.
+
+`Link.java` and `desktop/proto.go` must stay in step. `go test ./...` in `desktop/` covers the
+protocol, and the **devices-test** job runs the app and the desktop program against each other.
 
 ## Building
 

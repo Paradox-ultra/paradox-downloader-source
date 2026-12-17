@@ -97,6 +97,7 @@ public final class DownloadService extends Service {
         j.cookie = o.cookie;
         j.referer = o.referer;
         j.total = o.size;
+        j.badge = o.badge;
         j.created = System.currentTimeMillis();
         JobStore.get(c).add(j);
         send(c, A_ADD, j.id);
@@ -306,7 +307,8 @@ public final class DownloadService extends Service {
             // Paused or cancelled; the state was already set by doPause/doCancel.
         } catch (Exception e) {
             if (r.stop.get()) return;
-            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            String msg = Link.isDeviceUrl(job.url) ? deviceError(job.url, e)
+                    : e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             Job failed = store.update(id, j -> {
                 if (!j.active()) return false;
                 j.state = Job.FAILED;
@@ -395,6 +397,16 @@ public final class DownloadService extends Service {
                 pump();
             });
         }
+    }
+
+    /** What went wrong with a file from one of the person's own devices, and what to do about it. */
+    private String deviceError(String url, Exception e) {
+        String who = Devices.nameFor(this, url), m = String.valueOf(e.getMessage());
+        if (m.contains("HTTP 409")) return "The file changed on " + who + ". Download it again from Devices.";
+        if (m.contains("HTTP 404")) return "The file is no longer on " + who;
+        if (m.contains("HTTP 403")) return who + " doesn't allow reading this file";
+        if (m.contains("HTTP 401")) return who + " uses a different key. Open Devices to fix it.";
+        return who + " stopped answering. Check that it's on and Tailscale is connected, then tap retry.";
     }
 
     /** yt-dlp errors are long; keep the line that says what went wrong. */
