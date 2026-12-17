@@ -162,7 +162,7 @@ jobs:
           [IO.File]::WriteAllBytes("$PWD/share dir/a file.bin", [byte[]](1..255 * 4000))
           function du { $q = Start-Process $exe -ArgumentList $args -Wait -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt; Get-Content o.txt, e.txt; if ($q.ExitCode) { throw "failed: $args" } }
           du add 127.0.0.2 $key
-          du ls 127.0.0.2
+          if (-not ((du ls 127.0.0.2) -match 'Drive C:')) { throw 'no drives listed' }
           du ls 127.0.0.2 "`"$PWD\share dir`""
           du get 127.0.0.2 "`"$PWD\share dir\a file.bin`""
           if ((Get-FileHash 'a file.bin').Hash -ne (Get-FileHash 'share dir/a file.bin').Hash) { throw 'file differs' }

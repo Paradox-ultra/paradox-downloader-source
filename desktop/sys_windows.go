@@ -47,6 +47,9 @@ func setAutostart(on bool) error {
 
 // The Windows build has no console of its own; borrow the one it was started from, if any.
 func attachConsole() {
+	if _, err := os.Stdout.Stat(); err == nil { // sent to a file or another program
+		return
+	}
 	k := syscall.NewLazyDLL("kernel32.dll")
 	if r, _, _ := k.NewProc("AttachConsole").Call(^uintptr(0)); r == 0 {
 		return
